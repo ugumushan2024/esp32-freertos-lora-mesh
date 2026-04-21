@@ -13,7 +13,7 @@
 //  Her iki cihaza da AYNI kodu yükleyin, sadece bu iki satırı değiştirin.
 // ====================================================================
 
-#define DEVICE_ID   "B"              // Bu cihazın benzersiz kimliği
+#define DEVICE_ID   "lora"              // Bu cihazın benzersiz kimliği
 
 extern const char* WIFI_SSID;       // WiFi AP adı (her cihazda farklı)
 extern const char* WIFI_PASS;       // WiFi AP şifresi
@@ -92,5 +92,27 @@ extern const char* WIFI_PASS;       // WiFi AP şifresi
 #define MSG_USER_LEN    32
 #define MSG_TEXT_LEN    256
 #define MSG_NODE_LEN    8
+
+// ==================== I2C OLED EKRAN ====================
+// SSD1306 varsayılan. SH1106 kullanıyorsanız aşağıdaki satırı aktif edin:
+// #define OLED_USE_SH1106
+
+#define OLED_SDA_PIN        1       // I2C SDA pini (ESP32-S3 GPIO)
+#define OLED_SCL_PIN        2       // I2C SCL pini (ESP32-S3 GPIO)
+#define OLED_I2C_ADDR       0x3C    // SSD1306/SH1106 varsayılan I2C adresi
+#define OLED_WIDTH          128
+#define OLED_HEIGHT         64
+
+// Display FreeRTOS Task konfigürasyonu
+#define DISPLAY_TASK_STACK  4096    // 4KB stack (U8g2 page buffer ~128B)
+#define DISPLAY_TASK_PRIO   0       // En düşük öncelik — LoRa/Web asla bloklanmaz
+#define DISPLAY_QUEUE_SIZE  8       // Queue derinliği (overflow = sessiz atılma)
+#define DISPLAY_REFRESH_MS  500     // Minimum ekran yenileme aralığı (ms)
+#define DISPLAY_BOOT_MS     2000    // Boot ekranı gösterim süresi (ms)
+#define DISPLAY_EMG_INVERT_MS 10000 // EMG invert modu süresi (ms)
+
+// Display mesaj struct sabit alan boyutları
+#define DISP_SENDER_LEN     32      // Gönderen ID max karakter
+#define DISP_MSG_LEN        51      // Mesaj içeriği max karakter
 
 #endif // CONFIG_H

@@ -1,6 +1,7 @@
 #include "mesh_protocol.h"
 #include "chat_history.h"
 #include "lora_utils.h"
+#include "display_manager.h"
 
 // ==================== GLOBAL DEĞİŞKENLER ====================
 
@@ -149,6 +150,9 @@ void ackTimeoutCallback(TimerHandle_t xTimer) {
 
         Serial.println("[TIMER] BAŞARISIZ (max retry): " + debugId);
 
+        // Ekrana ACK FAIL bildirimi
+        displayNotifyAck(debugId.c_str(), false);
+
         // Timer'ı sil (one-shot, tekrar kullanılmayacak)
         xTimerDelete(xTimer, 0);
 
@@ -236,6 +240,9 @@ void sendLocalMessage(const String& user, const String& msg) {
 
     // Bekleyen kuyruğa ekle — Software Timer otomatik başlar
     addToPendingQueue(DEVICE_ID, seq, MESH_DEFAULT_TTL, user, msg, histId, pktSize);
+
+    // Ekrana yerel mesaj bildirimi
+    displayNotifyMessage(DEVICE_ID, user.c_str(), msg.c_str(), 0, true);
 }
 
 // ==================== PAKET İŞLEME FONKSİYONLARI ====================
@@ -321,6 +328,10 @@ void processACKPacket(const char* raw, uint16_t len) {
                 xSemaphoreGive(xStatsMutex);
 
                 Serial.printf("[ACK RX] RTT=%lums, Retries=%d\n", rtt, retries);
+
+                // Ekrana ACK OK bildirimi
+                displayNotifyAck(debugMsgId.c_str(), true);
+
                 return;
             }
         }
@@ -420,6 +431,9 @@ void processLoRaPacket(const char* raw, uint16_t len) {
 
         // ACK gönder
         sendACK(originId, seq);
+
+        // Ekrana gelen mesaj bildirimi
+        displayNotifyMessage(originId.c_str(), user.c_str(), msg.c_str(), rssi, false);
 
         // Mesh Relay
         if (ttl > 1) {
@@ -572,6 +586,9 @@ void sendLocalEmergency(uint8_t code) {
     // EMG için user=DEVICE_ID, msg=code string olarak saklanır (retry için)
     addToPendingQueue(DEVICE_ID, seq, MESH_DEFAULT_TTL,
                       String(DEVICE_ID), String((int)code), histId, pktSize);
+
+    // Ekrana yerel EMG bildirimi
+    displayNotifyEmergency(DEVICE_ID, code, 0, true);
 }
 
 void processEmgPacket(const char* raw, uint16_t len) {
@@ -657,6 +674,9 @@ void processEmgPacket(const char* raw, uint16_t len) {
 
     // ACK gönder
     sendACK(originId, seq);
+
+    // Ekrana gelen EMG bildirimi
+    displayNotifyEmergency(originId.c_str(), code, rssi, false);
 
     // Mesh Relay
     if (ttl > 1) {

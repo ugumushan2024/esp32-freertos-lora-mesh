@@ -8,9 +8,10 @@
 #include "chat_history.h"
 #include "mesh_protocol.h"
 #include "web_server.h"
+#include "display_manager.h"
 
 // ==================== CIHAZ AYARLARI ====================
-const char* WIFI_SSID = "LoRa_Chat_B";
+const char* WIFI_SSID = "lora";
 const char* WIFI_PASS = "1234567890";
 
 // ==================== FreeRTOS GÖREVLER ====================
@@ -50,6 +51,9 @@ void loraRxTask(void* parameter) {
 
     // Uyku modu kontrol zamanı
     unsigned long lastSleepCheck = 0;
+
+    // Ekran periyodik durum güncelleme zamanlayıcı
+    unsigned long lastDisplayUpdate = 0;
 
     // UART event yapısı
     uart_event_t event;
@@ -144,6 +148,19 @@ void loraRxTask(void* parameter) {
             }
             lastSleepCheck = millis();
         }
+
+        // --- 3) Ekran periyodik durum güncellemesi (her 2 saniyede bir) ---
+        if (millis() - lastDisplayUpdate > 2000) {
+            int currentRssi = estimateSignalQuality();
+            int pCount = 0;
+            xSemaphoreTake(xPendingMutex, portMAX_DELAY);
+            for (int i = 0; i < PENDING_QUEUE_SIZE; i++) {
+                if (pendingQueue[i].active) pCount++;
+            }
+            xSemaphoreGive(xPendingMutex);
+            displayNotifyStatus(currentRssi, pCount);
+            lastDisplayUpdate = millis();
+        }
     }
 }
 
@@ -198,6 +215,10 @@ void setup() {
         pendingQueue[i].ackTimer = NULL;
     }
 
+    // --- I2C OLED Ekran Başlatma ---
+    // U8g2 + FreeRTOS Queue + Boot ekranı (DISPLAY_BOOT_MS)
+    initDisplay();
+
     // --- WiFi Access Point ---
     WiFi.mode(WIFI_AP);
     WiFi.softAP(WIFI_SSID, WIFI_PASS);
@@ -233,6 +254,7 @@ void setup() {
     Serial.println("  ─── Görev Dağılımı ───");
     Serial.println("  Core 0 : LoRa UART RX (event queue) + ISR + Sleep");
     Serial.println("  Core 1 : WiFi + Web + DNS + Stats");
+    Serial.printf( "  Display: FreeRTOS Task (prio=%d, stack=%dB)\n", DISPLAY_TASK_PRIO, DISPLAY_TASK_STACK);
     Serial.println("  ─── ACK Mekanizması ───");
     Serial.printf( "  Timeout  : %dms | Max Retry: %d\n", ACK_TIMEOUT_MS, MAX_RETRIES);
     Serial.println("  Yöntem   : FreeRTOS Software Timer (polling YOK)");
@@ -247,6 +269,9 @@ void setup() {
     Serial.println("========================================================");
 
     // --- FreeRTOS Görevleri ---
+    // Display task: Düşük öncelik, core pinning yok
+    startDisplayTask();
+
     // loraRxTask: Yüksek öncelik (2), Core 0'da
     // Stack: 12KB (UART event handling + parser buffer ihtiyacı)
     xTaskCreatePinnedToCore(
