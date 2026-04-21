@@ -100,4 +100,40 @@ void processLoRaPacket(const char* raw, uint16_t len);
  */
 void ackTimeoutCallback(TimerHandle_t xTimer);
 
+// ==================== ACİL DURUM (EMG) MODÜLÜ ====================
+
+/**
+ * PROGMEM Lookup Table yapısı — Flash'ta tutulur, heap kullanmaz.
+ */
+struct EmgEntry {
+    uint8_t     code;           // 1-255 arası benzersiz ID
+    char        label[40];      // Kısa açıklama (Flash'ta kalır)
+};
+
+/**
+ * PROGMEM tablosundan acil durum kodunu metin karşılığına çevirir.
+ * Bilinmeyen kodlar için statik fallback string döner.
+ */
+const char* lookupEmgText(uint8_t code);
+
+/**
+ * EMG formatında LoRa paketi oluşturur ve gönderir.
+ * Format: EMG|originId|seq|ttl|hopCount|timestamp|code\n
+ * Döndürülen değer: paket boyutu (byte)
+ */
+int sendEmgPacket(const String& originId, unsigned long seq, int ttl,
+                  int hopCount, unsigned long timestamp, uint8_t code);
+
+/**
+ * Web arayüzünden tetiklenen yerel acil durum mesajı gönderimi.
+ * sendEmgPacket + addMessageToHistory + addToPendingQueue zinciri.
+ */
+void sendLocalEmergency(uint8_t code);
+
+/**
+ * Gelen EMG paketini ayrıştırır ve işler.
+ * Dedup → chat geçmişi → ACK → relay.
+ */
+void processEmgPacket(const char* raw, uint16_t len);
+
 #endif // MESH_PROTOCOL_H

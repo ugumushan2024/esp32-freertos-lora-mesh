@@ -119,6 +119,26 @@ void handleGetSleep() {
     server.send(200, "application/json", output);
 }
 
+// ==================== ACİL DURUM ENDPOINT'LERİ ====================
+
+void handleEmergencyPage() {
+    server.send(200, "text/html", emgHtmlPage);
+}
+
+void handleEmergencySend() {
+    if (server.hasArg("c")) {
+        int code = server.arg("c").toInt();
+        if (code >= 1 && code <= 255) {
+            sendLocalEmergency((uint8_t)code);
+            server.send(200, "text/plain", "OK");
+        } else {
+            server.send(400, "text/plain", "Gecersiz kod (1-255)");
+        }
+    } else {
+        server.send(400, "text/plain", "Eksik parametre: c");
+    }
+}
+
 void handleNotFound() {
     server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString(), true);
     server.send(302, "text/plain", "");
@@ -131,6 +151,8 @@ void setupWebRoutes() {
     server.on("/setSleep", handleSetSleep);
     server.on("/getSleep", handleGetSleep);
     server.on("/getStats", handleGetStats);
+    server.on("/emg", handleEmergencyPage);
+    server.on("/api/emg", HTTP_POST, handleEmergencySend);
     server.onNotFound(handleNotFound);
     server.begin();
 }

@@ -351,6 +351,12 @@ void processLoRaPacket(const char* raw, uint16_t len) {
         return;
     }
 
+    // --- EMG paketi mi? ---
+    if (strncmp(p, EMG_PREFIX, 3) == 0) {
+        processEmgPacket(p, trimmedLen);
+        return;
+    }
+
     // --- MESH paketi ayrıştırma ---
     // Alanları null-terminate ederek ayır
     char* fields[8] = {NULL};
@@ -463,4 +469,201 @@ void processLoRaPacket(const char* raw, uint16_t len) {
     // Geçersiz paket — state machine bunu genelde yakalar,
     // ama savunma amaçlı burada da loglanır
     Serial.printf("[LoRa RX] İşlenemeyen paket (%d alan): %s\n", fieldCount, raw);
+}
+
+// ==================== ACİL DURUM (EMG) MODÜLÜ ====================
+//
+// PROGMEM Lookup Table:
+//   Flash memory'de tutulan sabit dizi. Heap tahsisi YOK.
+//   pgm_read_byte() ile PROGMEM'den güvenli okuma yapılır.
+//
+// Paket Formatı:
+//   EMG|originId|seq|ttl|hopCount|timestamp|code\n
+//   (~25-30 byte — MESH paketinin ~1/3'ü)
+//
+// Chat geçmişine ekleme:
+//   user = "[ACİL]", text = lookupEmgText(code)
+//   Böylece mevcut web arayüzü EMG mesajlarını normal mesaj gibi gösterir.
+// ====================================================================
+
+static const EmgEntry EMG_TABLE[] PROGMEM = {
+    {  1, "Doktor Lazim"          },
+    {  2, "Ilk Yardim Gerekli"    },
+    {  3, "Ambulans Cagin"        },
+    {  4, "Yarali Var"            },
+    {  5, "Enkaz Altindayim"      },
+    {  6, "Konumumu Paylasiyorum" },
+    {  7, "Guvendeyim"            },
+    {  8, "Buraya Gelin"          },
+    {  9, "Yiyecek/Su Lazim"      },
+    { 10, "Barinma Lazim"         },
+    { 11, "Yangin Var"            },
+    { 12, "Yol Kapali"            },
+    { 13, "Elektrik Yok"          },
+    { 14, "Cocuk/Yasli Kayip"     },
+    { 15, "Tehlike - Uzak Durun"  },
+};
+
+// Fallback buffer — bilinmeyen kodlar için statik (thread-safe değil ama kısa ömürlü)
+static char emgFallbackBuf[24];
+
+const char* lookupEmgText(uint8_t code) {
+    for (int i = 0; i < EMG_CODE_COUNT; i++) {
+        uint8_t tableCode = pgm_read_byte(&EMG_TABLE[i].code);
+        if (tableCode == code) {
+            // PROGMEM'den label'ı oku — ESP32'de PROGMEM aslında flash-mapped,
+            // doğrudan pointer erişimi güvenlidir (AVR'den farklı olarak)
+            return EMG_TABLE[i].label;
+        }
+    }
+    // Bilinmeyen kod — fallback
+    snprintf(emgFallbackBuf, sizeof(emgFallbackBuf), "Acil Durum #%d", code);
+    return emgFallbackBuf;
+}
+
+int sendEmgPacket(const String& originId, unsigned long seq, int ttl,
+                  int hopCount, unsigned long timestamp, uint8_t code) {
+    char pkt[MAX_PACKET_SIZE];
+    int pktSize = snprintf(pkt, sizeof(pkt), "%s%c%s%c%lu%c%d%c%d%c%lu%c%d\n",
+        EMG_PREFIX, MESH_SEPARATOR,
+        originId.c_str(), MESH_SEPARATOR,
+        seq, MESH_SEPARATOR,
+        ttl, MESH_SEPARATOR,
+        hopCount, MESH_SEPARATOR,
+        timestamp, MESH_SEPARATOR,
+        (int)code);
+
+    if (pktSize <= 0 || pktSize >= (int)sizeof(pkt)) {
+        Serial.println("[LoRa EMG TX] HATA: Paket boyutu geçersiz!");
+        return 0;
+    }
+
+    // Thread-safe UART TX
+    uartTransmit(pkt, pktSize);
+
+    xSemaphoreTake(xStatsMutex, portMAX_DELAY);
+    totalTxCount++;
+    xSemaphoreGive(xStatsMutex);
+
+    Serial.printf("[LoRa EMG TX] (%dB) %s", pktSize, pkt);
+    return pktSize;
+}
+
+void sendLocalEmergency(uint8_t code) {
+    unsigned long seq = msgSequence++;
+    String msgId = String(DEVICE_ID) + ":" + String(seq);
+    markMessageSeen(msgId);
+
+    unsigned long ts = millis();
+
+    // EMG paketi gönder
+    int pktSize = sendEmgPacket(DEVICE_ID, seq, MESH_DEFAULT_TTL, 0, ts, code);
+
+    // Lookup text — chat geçmişinde gösterilecek
+    const char* emgText = lookupEmgText(code);
+    String displayText = String("[ACİL] ") + emgText;
+
+    // Yerel geçmişe ekle (durum: 0 = gönderiliyor)
+    uint32_t histId = addMessageToHistory(
+        String(DEVICE_ID), displayText, false, 0,
+        String(DEVICE_ID), seq, ts, 0, 0, pktSize);
+
+    // Bekleyen kuyruğa ekle — Software Timer otomatik başlar
+    // EMG için user=DEVICE_ID, msg=code string olarak saklanır (retry için)
+    addToPendingQueue(DEVICE_ID, seq, MESH_DEFAULT_TTL,
+                      String(DEVICE_ID), String((int)code), histId, pktSize);
+}
+
+void processEmgPacket(const char* raw, uint16_t len) {
+    if (len == 0) return;
+
+    // Çalışma buffer'ı — stack'te
+    char buf[MAX_PACKET_SIZE];
+    uint16_t copyLen = (len < sizeof(buf) - 1) ? len : sizeof(buf) - 1;
+    memcpy(buf, raw, copyLen);
+    buf[copyLen] = '\0';
+
+    // Trim
+    char* p = buf;
+    while (*p == ' ' || *p == '\t') p++;
+    char* end = p + strlen(p) - 1;
+    while (end > p && (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r')) *end-- = '\0';
+
+    // Alanları ayır: EMG|originId|seq|ttl|hopCount|timestamp|code (7 alan)
+    char* fields[7] = {NULL};
+    int fieldCount = 0;
+    char* token = p;
+
+    for (int i = 0; i < 7 && token; i++) {
+        fields[i] = token;
+        fieldCount++;
+        if (i < 6) {
+            char* sep = strchr(token, MESH_SEPARATOR);
+            if (sep) {
+                *sep = '\0';
+                token = sep + 1;
+            } else {
+                token = NULL;
+            }
+        }
+    }
+
+    if (fieldCount < 7 || strcmp(fields[0], EMG_PREFIX) != 0) {
+        Serial.printf("[EMG RX] Geçersiz EMG paketi (%d alan)\n", fieldCount);
+        return;
+    }
+
+    String originId     = String(fields[1]);
+    unsigned long seq   = strtoul(fields[2], NULL, 10);
+    int ttl             = atoi(fields[3]);
+    int hopCount        = atoi(fields[4]);
+    unsigned long remoteTs = strtoul(fields[5], NULL, 10);
+    uint8_t code        = (uint8_t)atoi(fields[6]);
+
+    // Dedup kontrolü
+    String msgIdStr = originId + ":" + String(seq);
+    if (isMessageSeen(msgIdStr)) {
+        Serial.println("[EMG RX] Tekrar EMG atlandı: " + msgIdStr);
+        return;
+    }
+    markMessageSeen(msgIdStr);
+
+    // Kendi mesajımız mı?
+    if (originId == DEVICE_ID) {
+        Serial.println("[EMG RX] Kendi EMG'miz geri geldi, atlanıyor: " + msgIdStr);
+        return;
+    }
+
+    // ISR tabanlı non-blocking sinyal kalitesi
+    int rssi = estimateSignalQuality();
+
+    xSemaphoreTake(xStatsMutex, portMAX_DELAY);
+    totalRxCount++;
+    lastRxTimestamp = millis();
+    xSemaphoreGive(xStatsMutex);
+
+    // Lookup text
+    const char* emgText = lookupEmgText(code);
+    String displayText = String("[ACİL] ") + emgText;
+
+    int pktSize = len;
+
+    Serial.printf("[EMG RX] Node=%s Seq=%lu Code=%d Hops=%d RSSI≈%ddBm → %s (%dB)\n",
+        originId.c_str(), seq, code, hopCount, rssi, emgText, pktSize);
+
+    // Chat geçmişine ekle (user = originNode, remote = true, status = 3 = gelen)
+    addMessageToHistory(originId, displayText, true, 3,
+        originId, seq, remoteTs, hopCount, rssi, pktSize);
+
+    // ACK gönder
+    sendACK(originId, seq);
+
+    // Mesh Relay
+    if (ttl > 1) {
+        sendEmgPacket(originId, seq, ttl - 1, hopCount + 1, remoteTs, code);
+        xSemaphoreTake(xStatsMutex, portMAX_DELAY);
+        totalRelayCount++;
+        xSemaphoreGive(xStatsMutex);
+        Serial.printf("[EMG RELAY] TTL=%d Hops=%d\n", ttl - 1, hopCount + 1);
+    }
 }

@@ -13,7 +13,7 @@
 //  Her iki cihaza da AYNI kodu yükleyin, sadece bu iki satırı değiştirin.
 // ====================================================================
 
-#define DEVICE_ID   "A"              // Bu cihazın benzersiz kimliği
+#define DEVICE_ID   "B"              // Bu cihazın benzersiz kimliği
 
 extern const char* WIFI_SSID;       // WiFi AP adı (her cihazda farklı)
 extern const char* WIFI_PASS;       // WiFi AP şifresi
@@ -65,6 +65,9 @@ extern const char* WIFI_PASS;       // WiFi AP şifresi
 #define MESH_V3_SEP_COUNT  7
 #define MESH_V2_SEP_COUNT  5
 #define ACK_SEP_COUNT      4
+#define EMG_PREFIX         "EMG"
+#define EMG_SEP_COUNT      6     // EMG|originId|seq|ttl|hopCount|timestamp|code → 6 separator (7 alan)
+#define EMG_CODE_COUNT     15    // PROGMEM lookup table boyutu
 
 // ==================== PAKET PARSER ====================
 #define MAX_PACKET_SIZE    300   // Tek bir LoRa paketinin maksimum byte uzunluğu

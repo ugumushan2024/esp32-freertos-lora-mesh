@@ -10,7 +10,7 @@
 #include "web_server.h"
 
 // ==================== CIHAZ AYARLARI ====================
-const char* WIFI_SSID = "LoRa_Chat_A";
+const char* WIFI_SSID = "LoRa_Chat_B";
 const char* WIFI_PASS = "1234567890";
 
 // ==================== FreeRTOS GÖREVLER ====================

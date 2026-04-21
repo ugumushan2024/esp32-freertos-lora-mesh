@@ -217,6 +217,12 @@ bool validatePacket(const char* buf, uint16_t len, uint8_t sepCount) {
         return (sepCount == ACK_SEP_COUNT);
     }
 
+    // --- EMG prefix kontrolü ---
+    if (len >= 3 && strncmp(buf, EMG_PREFIX, 3) == 0) {
+        // EMG|originId|seq|ttl|hopCount|timestamp|code → 6 separator
+        return (sepCount == EMG_SEP_COUNT);
+    }
+
     return false; // Bilinmeyen prefix
 }
 
@@ -252,13 +258,14 @@ void parserFeedByte(PacketParser* p, uint8_t byte) {
                 // MESH veya ACK prefix'ini bul
                 char* meshP = strstr((char*)p->buf, MESH_PREFIX);
                 char* ackP  = strstr((char*)p->buf, ACK_PREFIX);
+                char* emgP  = strstr((char*)p->buf, EMG_PREFIX);
 
-                if (meshP && ackP) {
-                    validStart = (meshP < ackP) ? meshP : ackP;
-                } else if (meshP) {
-                    validStart = meshP;
-                } else if (ackP) {
-                    validStart = ackP;
+                // MESH, ACK ve EMG arasından en erken olanı seç
+                const char* candidates[3] = { meshP, ackP, emgP };
+                for (int ci = 0; ci < 3; ci++) {
+                    if (candidates[ci] && (!validStart || candidates[ci] < validStart)) {
+                        validStart = candidates[ci];
+                    }
                 }
 
                 if (validStart) {

@@ -50,6 +50,7 @@ const char htmlPage[] PROGMEM = R"rawliteral(
         }
         .status-dot.sleep { background: #f59e0b; }
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        @keyframes pulse-emg { 0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.4); } 50% { box-shadow: 0 0 0 5px rgba(239,68,68,0); } }
         .header-btns { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
         .hdr-btn {
             width: 32px; height: 32px;
@@ -174,6 +175,7 @@ const char htmlPage[] PROGMEM = R"rawliteral(
             <small><span class="status-dot" id="statusDot"></span> <span id="statusText">Bagli - Surekli Calisma</span></small>
         </div>
         <div class="header-btns">
+            <a href="/emg" class="hdr-btn" title="Acil Durum" style="background:rgba(239,68,68,0.2);color:#ef4444;text-decoration:none;animation:pulse-emg 2s infinite">&#x1F6A8;</a>
             <button class="hdr-btn" id="statsBtn" onclick="toggleStats()" title="Sistem Istatistikleri">&#x1F4CA;</button>
         </div>
         <div class="mode-toggle">
@@ -330,6 +332,251 @@ const char htmlPage[] PROGMEM = R"rawliteral(
                 }else{document.getElementById('sLastRx').textContent='Yok';}
             }).catch(()=>{});
         }
+    </script>
+</body>
+</html>
+)rawliteral";
+
+// ==================== ACİL DURUM WEB SAYFASI ====================
+// JSON-driven, Dark Mode, Touch-Friendly
+// PROGMEM'de saklanan tam acil durum sayfası
+
+const char emgHtmlPage[] PROGMEM = R"rawliteral(
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Acil Durum - LoRa Mesh</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0b0e11;
+            color: #e9edef;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            background: linear-gradient(135deg, #1a0a0a, #2d1111);
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 2px solid #ef4444;
+        }
+        .hdr-icon {
+            width: 42px; height: 42px;
+            background: linear-gradient(135deg, #dc2626, #ef4444);
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 20px;
+            animation: pulse-red 1.5s infinite;
+            flex-shrink: 0;
+        }
+        @keyframes pulse-red {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.6); }
+            50% { box-shadow: 0 0 0 10px rgba(239,68,68,0); }
+        }
+        .hdr-title { flex: 1; }
+        .hdr-title h1 { font-size: 1.05em; font-weight: 700; color: #fca5a5; }
+        .hdr-title small { font-size: 0.65em; color: #8696a0; }
+        .back-btn {
+            padding: 8px 14px;
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 8px;
+            color: #8696a0;
+            font-size: 0.8em;
+            cursor: pointer;
+            text-decoration: none;
+            transition: all 0.2s;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .back-btn:hover { background: rgba(255,255,255,0.15); color: #e9edef; }
+        .content { flex: 1; overflow-y: auto; padding: 12px 16px; }
+        .category {
+            margin-bottom: 16px;
+        }
+        .cat-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 0 6px;
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+            margin-bottom: 8px;
+        }
+        .cat-icon {
+            width: 28px; height: 28px;
+            border-radius: 6px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 14px;
+            flex-shrink: 0;
+        }
+        .cat-name {
+            font-size: 0.75em;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+        }
+        .btn-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .emg-btn {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-height: 56px;
+            padding: 10px 14px;
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            background: rgba(255,255,255,0.04);
+            color: #e9edef;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.15s;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        .emg-btn:hover { background: rgba(255,255,255,0.08); transform: translateY(-1px); }
+        .emg-btn:active {
+            transform: scale(0.97);
+            background: rgba(255,255,255,0.12);
+        }
+        .emg-btn .btn-icon {
+            font-size: 22px;
+            flex-shrink: 0;
+            width: 30px;
+            text-align: center;
+        }
+        .emg-btn .btn-label {
+            flex: 1;
+            line-height: 1.3;
+        }
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: linear-gradient(135deg, #065f46, #047857);
+            color: #d1fae5;
+            padding: 12px 24px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            z-index: 1000;
+            opacity: 0;
+            transition: all 0.3s ease;
+            pointer-events: none;
+            text-align: center;
+            max-width: 90%;
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+        .toast.error {
+            background: linear-gradient(135deg, #7f1d1d, #991b1b);
+            color: #fecaca;
+        }
+        /* Disabled state */
+        .emg-btn.sending {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="hdr-icon">&#x1F6A8;</div>
+        <div class="hdr-title">
+            <h1>Acil Durum Mesaji</h1>
+            <small>Tek tusla hizli bildirim gonderin</small>
+        </div>
+        <a href="/" class="back-btn">&#x2190; Chat</a>
+    </header>
+    <div class="content" id="emgContent"></div>
+    <div class="toast" id="toast"></div>
+
+    <script>
+        const EMG_CONFIG = [
+            { cat: "SAGLIK", icon: "\uD83C\uDFE5", color: "#ef4444", items: [
+                { id: 1, label: "Doktor Lazim", icon: "\uD83E\uDE7A" },
+                { id: 2, label: "Ilk Yardim Gerekli", icon: "\uD83E\uDE79" },
+                { id: 3, label: "Ambulans Cagin", icon: "\uD83D\uDE91" },
+                { id: 4, label: "Yarali Var", icon: "\uD83E\uDD15" }
+            ]},
+            { cat: "KONUM", icon: "\uD83D\uDCCD", color: "#3b82f6", items: [
+                { id: 5, label: "Enkaz Altindayim", icon: "\uD83C\uDFDA\uFE0F" },
+                { id: 6, label: "Konumumu Paylasiyorum", icon: "\uD83D\uDCE1" },
+                { id: 7, label: "Guvendeyim", icon: "\u2705" },
+                { id: 8, label: "Buraya Gelin", icon: "\uD83D\uDC49" }
+            ]},
+            { cat: "YARDIM", icon: "\uD83C\uDD98", color: "#f59e0b", items: [
+                { id: 9,  label: "Yiyecek/Su Lazim", icon: "\uD83C\uDF4E" },
+                { id: 10, label: "Barinma Lazim", icon: "\uD83C\uDFE0" },
+                { id: 11, label: "Yangin Var", icon: "\uD83D\uDD25" },
+                { id: 12, label: "Yol Kapali", icon: "\uD83D\uDEA7" },
+                { id: 13, label: "Elektrik Yok", icon: "\u26A1" },
+                { id: 14, label: "Cocuk/Yasli Kayip", icon: "\uD83D\uDC64" },
+                { id: 15, label: "Tehlike - Uzak Durun", icon: "\u2622\uFE0F" }
+            ]}
+        ];
+
+        function renderUI() {
+            const container = document.getElementById('emgContent');
+            let html = '';
+            EMG_CONFIG.forEach(cat => {
+                html += '<div class="category">';
+                html += '<div class="cat-header">';
+                html += '<div class="cat-icon" style="background:' + cat.color + '22;border:1px solid ' + cat.color + '44">' + cat.icon + '</div>';
+                html += '<span class="cat-name" style="color:' + cat.color + '">' + cat.cat + '</span>';
+                html += '</div>';
+                html += '<div class="btn-grid">';
+                cat.items.forEach(item => {
+                    html += '<button class="emg-btn" id="emg-' + item.id + '" style="border-color:' + cat.color + '33" onclick="sendEmg(' + item.id + ',this)">';
+                    html += '<span class="btn-icon">' + item.icon + '</span>';
+                    html += '<span class="btn-label">' + item.label + '</span>';
+                    html += '</button>';
+                });
+                html += '</div></div>';
+            });
+            container.innerHTML = html;
+        }
+
+        function showToast(msg, isError) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.className = 'toast show' + (isError ? ' error' : '');
+            setTimeout(() => { t.className = 'toast'; }, 2500);
+        }
+
+        function sendEmg(code, btnEl) {
+            btnEl.classList.add('sending');
+            fetch('/api/emg?c=' + code, { method: 'POST' })
+                .then(r => {
+                    if (r.ok) {
+                        showToast('\u2705 Acil mesaj gonderildi! (Kod: ' + code + ')', false);
+                    } else {
+                        showToast('\u274C Gonderim basarisiz!', true);
+                    }
+                })
+                .catch(() => {
+                    showToast('\u274C Baglanti hatasi!', true);
+                })
+                .finally(() => {
+                    setTimeout(() => btnEl.classList.remove('sending'), 1000);
+                });
+        }
+
+        renderUI();
     </script>
 </body>
 </html>

@@ -18,6 +18,8 @@ void handleSendMessage();
 void handleSetSleep();
 void handleGetSleep();
 void handleNotFound();
+void handleEmergencyPage();
+void handleEmergencySend();
 
 /**
  * Tüm web sunucu rotalarını kayıt eder.
