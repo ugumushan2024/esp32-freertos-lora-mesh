@@ -254,7 +254,9 @@ void setup() {
     Serial.println("  ─── Görev Dağılımı ───");
     Serial.println("  Core 0 : LoRa UART RX (event queue) + ISR + Sleep");
     Serial.println("  Core 1 : WiFi + Web + DNS + Stats");
-    Serial.printf( "  Display: FreeRTOS Task (prio=%d, stack=%dB)\n", DISPLAY_TASK_PRIO, DISPLAY_TASK_STACK);
+    Serial.printf( "  Display: FreeRTOS Task (prio=%d, stack=%dB, FSM)\n", DISPLAY_TASK_PRIO, DISPLAY_TASK_STACK);
+    Serial.printf( "  Buton   : L=%d R=%d OK=%d X=%d (debounce=%dms)\n",
+                   BTN_LEFT_PIN, BTN_RIGHT_PIN, BTN_OK_PIN, BTN_CANCEL_PIN, BTN_DEBOUNCE_MS);
     Serial.println("  ─── ACK Mekanizması ───");
     Serial.printf( "  Timeout  : %dms | Max Retry: %d\n", ACK_TIMEOUT_MS, MAX_RETRIES);
     Serial.println("  Yöntem   : FreeRTOS Software Timer (polling YOK)");

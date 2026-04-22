@@ -3,6 +3,42 @@
 
 #include "config.h"
 
+// ==================== FSM DURUM TANIMLARI ====================
+//
+// 4 ana durum — dispatch table ile O(1) yönlendirme.
+// Her durumun kendi inputHandler ve drawHandler fonksiyonu vardır.
+// ====================================================================
+
+enum DisplayState : uint8_t {
+    STATE_HOME      = 0,    // Ana ekran: Uptime, Node ID, son mesaj/ACK
+    STATE_INBOX     = 1,    // Gelen kutusu: Chat history gezinme
+    STATE_SEND_CAT  = 2,    // Kategori seçimi: SAĞLIK | YARDIM | TEHLİKE
+    STATE_SEND_MSG  = 3,    // Mesaj seçimi ve gönderim
+    STATE_COUNT     = 4     // Toplam durum sayısı (dispatch table boyutu)
+};
+
+// ==================== BUTON TANIMLARI ====================
+//
+// Non-blocking debounce: Her buton için son basım zamanı ve
+// önceki/güncel durum takip edilir. Polling ile çalışır,
+// ISR kullanılmaz — task döngüsünde kontrol edilir.
+// ====================================================================
+
+enum ButtonId : uint8_t {
+    BTN_LEFT   = 0,
+    BTN_RIGHT  = 1,
+    BTN_OK     = 2,
+    BTN_CANCEL = 3
+};
+
+struct Button {
+    uint8_t       pin;              // GPIO pin numarası
+    bool          lastState;        // Önceki okunan durum (HIGH = basılı değil)
+    bool          currentState;     // Güncel filtrelenmiş durum
+    unsigned long lastDebounceTime; // Son durum değişim zamanı (millis)
+    bool          pressed;          // Bu döngüde yeni basım algılandı mı (tek vuruş)
+};
+
 // ==================== EKRAN OLAY TİPLERİ ====================
 enum DisplayEventType : uint8_t {
     DISP_EVT_BOOT,          // Açılış ekranı
@@ -34,6 +70,20 @@ struct DisplayEvent {
     bool             isOutgoing;              // true = giden, false = gelen
 };
 
+// ==================== DISPATCH TABLE TİP TANIMLARI ====================
+//
+// Her FSM durumu için:
+//   InputHandler: Buton girişlerini işler, gerekirse durum geçişi yapar
+//   DrawHandler:  U8g2 ile ilgili durumun ekranını çizer
+//
+// vDisplayTask içinde:
+//   inputHandlers[currentState](buttons);
+//   drawHandlers[currentState]();
+// ====================================================================
+
+typedef void (*InputHandler)(Button buttons[BTN_COUNT]);
+typedef void (*DrawHandler)(void);
+
 // ==================== FreeRTOS HANDLE'LARI ====================
 extern QueueHandle_t  xDisplayQueue;
 extern TaskHandle_t   displayTaskHandle;
@@ -42,6 +92,7 @@ extern TaskHandle_t   displayTaskHandle;
 
 /**
  * Display donanımını (U8g2 + I2C) ve FreeRTOS Queue'yu başlatır.
+ * Buton GPIO pinlerini INPUT_PULLUP olarak yapılandırır.
  * Boot ekranı gösterir (Node_[DEVICE_ID] + sistem bilgisi).
  * setup() içinde, mutex'ler oluşturulduktan SONRA çağrılmalıdır.
  */
@@ -57,7 +108,8 @@ void startDisplayTask();
  * Queue'ya normal mesaj olayı gönderir (non-blocking, xQueueSend timeout=0).
  * Queue doluysa mesaj sessizce atılır — kritik yol asla bloklanmaz.
  *
- * @param sender   Gönderen cihaz ID (char*, null-terminated)
+ * @param node     Kaynak cihaz ID (char*, null-terminated)
+ * @param user     Kullanıcı adı (char*, null-terminated)
  * @param msg      Mesaj içeriği (char*, null-terminated)
  * @param rssi     Sinyal kalitesi (dBm)
  * @param outgoing true = yerel gönderim, false = uzak alım

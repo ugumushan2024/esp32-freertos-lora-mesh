@@ -103,13 +103,29 @@ extern const char* WIFI_PASS;       // WiFi AP şifresi
 #define OLED_WIDTH          128
 #define OLED_HEIGHT         64
 
+// ==================== BUTON GPIO TANIMLARI ====================
+// Aktif-düşük (Active LOW): Basıldığında GND'ye çekilir.
+// INPUT_PULLUP modu kullanılır — harici pull-up direnci gerekmez.
+#define BTN_LEFT_PIN    40      // Sol Navigasyon / Önceki
+#define BTN_RIGHT_PIN   41      // Sağ Navigasyon / Sonraki
+#define BTN_OK_PIN      42      // Onay / Giriş / Gönder
+#define BTN_CANCEL_PIN  43      // İptal / Geri
+
+// Debounce konfigürasyonu
+#define BTN_DEBOUNCE_MS     50  // Yazılımsal debounce süresi (ms)
+#define BTN_COUNT           4   // Toplam buton sayısı
+
+// ==================== FSM KATEGORİ TANIMLARI ====================
+#define EMG_CAT_COUNT       3   // Acil durum kategorisi sayısı (SAĞLIK, YARDIM, TEHLİKE)
+
 // Display FreeRTOS Task konfigürasyonu
-#define DISPLAY_TASK_STACK  4096    // 4KB stack (U8g2 page buffer ~128B)
+#define DISPLAY_TASK_STACK  8192    // 8KB stack (U8g2 Full Buffer = 1024B + FSM state)
 #define DISPLAY_TASK_PRIO   0       // En düşük öncelik — LoRa/Web asla bloklanmaz
 #define DISPLAY_QUEUE_SIZE  8       // Queue derinliği (overflow = sessiz atılma)
-#define DISPLAY_REFRESH_MS  500     // Minimum ekran yenileme aralığı (ms)
+#define DISPLAY_REFRESH_MS  20      // Task döngü aralığı (ms) — buton tepkiselliği için düşük
 #define DISPLAY_BOOT_MS     2000    // Boot ekranı gösterim süresi (ms)
 #define DISPLAY_EMG_INVERT_MS 10000 // EMG invert modu süresi (ms)
+#define DISPLAY_SEND_ANIM_MS 1500   // Gönderim animasyonu süresi (ms)
 
 // Display mesaj struct sabit alan boyutları
 #define DISP_SENDER_LEN     32      // Gönderen ID max karakter
