@@ -164,7 +164,7 @@ esp32-freertos-lora-mesh/
 1. Install **VS Code** with the **PlatformIO IDE** extension (`ArduinoJson ^7.2.2` and `U8g2 ^2.35.30` are resolved automatically).
 2. Clone the repository:
    ```bash
-   git clone [https://github.com/ugumushan2024/esp32-freertos-lora-mesh.git](https://github.com/ugumushan2024/esp32-freertos-lora-mesh.git)
+   git clone https://github.com/ugumushan2024/esp32-freertos-lora-mesh.git
    cd esp32-freertos-lora-mesh
    ```
 3. Assign a unique `DEVICE_ID` and `WIFI_SSID` in `include/config.h` for each node (ensure all Ebyte modules share identical RF frequency and air data rate):
